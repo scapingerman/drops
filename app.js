@@ -18,7 +18,12 @@ const LOC_COLORS = ['#5cc8ff','#ff9a52','#b99bff','#7be495'];
 const MAX_LOCS = 4;
 const DOW = ['dom','lun','mar','mié','jue','vie','sáb'];
 const MON = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
-const DEFAULT_LOC = {name:'Córdoba', sub:'Argentina', lat:-31.4135, lon:-64.1811, spot:'359390'};
+const DEFAULT_LOCS = [
+  {name:'Río Cuarto', sub:'Argentina', lat:-33.1332, lon:-64.3514, spot:'179452'},
+  {name:'Embalse Río Tercero', sub:'Argentina', lat:-32.1991, lon:-64.4884, spot:'181974'},
+];
+const defaultLocs = () => DEFAULT_LOCS.map(l => ({...l}));
+const isOldDefault = locs => locs.length === 1 && String(locs[0].spot) === '359390';
 const HALO = '#0f1c36';
 
 /* ---------- estado ---------- */
@@ -184,24 +189,34 @@ async function fetchNow(l){
 }
 
 /* ---------- datos: Windguru vía proxy ---------- */
-const DEFAULT_PROXY = '/wg-proxy'; // serve.py (local) o path equivalente
+const DEFAULT_PROXY = '/wg-proxy'; // solo lo sirve python serve.py
+function onLocalHost(){
+  const h = location.hostname;
+  return h === 'localhost' || h === '127.0.0.1' || h === '[::1]' || h === '';
+}
 function proxyBase(){
   const raw = (S.proxy || '').trim();
-  if (!raw || /^\d+$/.test(raw)) return DEFAULT_PROXY;
-  try {
-    if (/^https?:\/\//i.test(raw)) return new URL(raw).href.replace(/\/$/,'');
-    if (raw.startsWith('/')) return raw.replace(/\/$/,'');
-  } catch {}
-  return DEFAULT_PROXY;
+  if (/^https?:\/\//i.test(raw)) {
+    try { return new URL(raw).href.replace(/\/$/,''); } catch {}
+  }
+  if (raw.startsWith('/') && onLocalHost()) return raw.replace(/\/$/,'');
+  // En GitHub Pages /wg-proxy no existe: no lo pedimos.
+  return onLocalHost() && !/^\d+$/.test(raw) ? DEFAULT_PROXY : '';
 }
 async function wgGet(q){
   const primary = proxyBase();
-  const bases = primary === DEFAULT_PROXY ? [DEFAULT_PROXY] : [primary, DEFAULT_PROXY];
-  let last = 'Sin proxy de Windguru. Corré python serve.py';
+  if (!primary) throw new Error('en esta página hace falta pegar la URL del worker de Cloudflare en Ajustes');
+  const bases = primary === DEFAULT_PROXY ? [DEFAULT_PROXY] : (onLocalHost() ? [primary, DEFAULT_PROXY] : [primary]);
+  let last = 'Sin proxy de Windguru';
   for (const base of bases) {
     try {
       const r = await fetch(base.replace(/\/?$/, '/') + '?' + new URLSearchParams(q));
-      if (!r.ok) { last = `Proxy respondió ${r.status}` + (r.status===404 ? ' — ¿está corriendo python serve.py?' : ''); continue; }
+      if (!r.ok) {
+        last = r.status === 404
+          ? (onLocalHost() ? 'proxy 404. Corré python serve.py y abrí http://localhost:8000/' : 'esa URL de proxy no existe')
+          : `el proxy respondió ${r.status}`;
+        continue;
+      }
       const j = await r.json();
       if (base !== primary) { S.proxy = ''; pref.set('proxy',''); const inp=$('proxy'); if (inp) inp.value=''; }
       return j;
@@ -851,7 +866,11 @@ function srcLine(l){
   const on = [];
   if (S.om) on.push(`${om} Open-Meteo`);
   if (S.wg && wg) on.push(`${wg} Windguru`);
-  return on.length ? 'Modelos: ' + on.join(' + ') : '';
+  else if (S.wg) {
+    const n = (d.notes || []).find(x => /proxy|Windguru|worker|spot/i.test(x));
+    on.push(n ? n.replace(/^Windguru:\s*/, '') : 'Windguru sin datos');
+  }
+  return on.length ? 'Modelos: ' + on.join(' · ') : '';
 }
 function renderHeadline(){
   if (!dayList.length) return;
@@ -1105,16 +1124,18 @@ try { for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorag
 S.proxy = pref.get('proxy','');
 if (/^\d+$/.test(S.proxy)) { S.proxy = ''; pref.set('proxy', ''); }
 $('proxy').value = S.proxy;
-$('proxy').placeholder = location.origin + DEFAULT_PROXY;
+$('proxy').placeholder = onLocalHost() ? 'vacío = /wg-proxy' : 'https://….workers.dev';
 const savedOm = pref.get('om', null), savedWg = pref.get('wg', null);
 if (typeof savedOm === 'boolean') S.om = savedOm;
 if (typeof savedWg === 'boolean') S.wg = savedWg;
 if (!readHash()) { const last = pref.get('last',''); if (last) { history.replaceState(null,'',last); readHash(); } }
-if (!S.locs.length) S.locs = [{...DEFAULT_LOC}];
+if (!S.locs.length || isOldDefault(S.locs)) S.locs = defaultLocs();
 S.locs = S.locs.filter(l => l && ((isFinite(l.lat)&&isFinite(l.lon)) || /^\d+$/.test(String(l.spot||''))));
-if (!S.locs.length) S.locs = [{...DEFAULT_LOC}];
-// los lugares del hash no traen "sub": lo completo con el default si coincide
-for (const l of S.locs) if (!l.sub && l.name === DEFAULT_LOC.name) l.sub = DEFAULT_LOC.sub;
+if (!S.locs.length) S.locs = defaultLocs();
+for (const l of S.locs) {
+  const d = DEFAULT_LOCS.find(x => x.name === l.name || (l.spot && x.spot === String(l.spot)));
+  if (d && !l.sub) l.sub = d.sub;
+}
 syncSrcUI();
 renderHero();
 load();

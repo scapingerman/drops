@@ -327,8 +327,8 @@ body.is-offline .offline{display:flex}
       <button data-n="7" style="flex:1">7</button><button data-n="10" style="flex:1">10</button><button data-n="14" style="flex:1">14</button><button data-n="16" style="flex:1">16</button>
     </div>
     <div class="lbl" id="proxyLbl">Proxy de Windguru</div>
-    <input class="field" id="proxy" type="url" inputmode="url" placeholder="vacío = /wg-proxy (local)">
-    <p class="note">Con <code>python serve.py</code> dejalo vacío. Publicada en la web, pegá la URL del worker de Cloudflare.</p>
+    <input class="field" id="proxy" type="url" inputmode="url" placeholder="https://….workers.dev" autocomplete="off" spellcheck="false">
+    <p class="note">En tu compu, con <code>python serve.py</code>, dejalo vacío. En GitHub Pages Windguru no carga solo: pegá la URL del worker de Cloudflare (<code>https://….workers.dev</code>).</p>
     <div id="installBox">
       <div class="lbl">Instalar</div>
       <div class="group"><div class="opt"><span class="grow" id="installTxt">Agregala a la pantalla de inicio para abrirla como una app.</span></div></div>
@@ -347,6 +347,6 @@ body.is-offline .offline{display:flex}
     <symbol id="logo" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="url(#lgBg)"/><path d="M32 8 L44.38 31.47 A14 14 0 1 1 19.62 31.47 Z" fill="url(#lgDrop)"/><circle cx="32" cy="39" r="7.5" fill="#0a1633"/><circle cx="34.6" cy="36.4" r="2.4" fill="#fff"/></symbol>
   </defs>
 </svg>
-<script src="app.js?v=8"></script>
+<script src="app.js?v=10"></script>
 </body>
 </html>
