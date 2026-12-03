@@ -203,25 +203,55 @@ function proxyBase(){
   // En GitHub Pages /wg-proxy no existe: no lo pedimos.
   return onLocalHost() && !/^\d+$/.test(raw) ? DEFAULT_PROXY : '';
 }
+let wgBundleP;
+function wgBundle(){
+  if (!wgBundleP) {
+    const src = document.querySelector('script[src*="app.js"]')?.src || location.href;
+    wgBundleP = fetch(new URL('data/windguru.json', src)).then(r => r.ok ? r.json() : null).catch(() => null);
+  }
+  return wgBundleP;
+}
+async function wgFromBundle(q){
+  const b = await wgBundle();
+  if (!b) return null;
+  if (q.q === 'search_spots') {
+    const n = normTxt(q.search || '');
+    const spots = (b.search || []).filter(s => {
+      const sn = normTxt(s.spotname);
+      return !n || sn.includes(n) || n.includes(sn);
+    });
+    return {spots};
+  }
+  const spot = b.spots?.[String(q.id_spot)];
+  if (!spot) return null;
+  if (q.q === 'forecast_spot') return spot.info;
+  if (q.q === 'forecast') return spot.models?.[String(q.id_model)] || null;
+  return null;
+}
 async function wgGet(q){
   const primary = proxyBase();
-  if (!primary) throw new Error('en esta página hace falta pegar la URL del worker de Cloudflare en Ajustes');
-  const bases = primary === DEFAULT_PROXY ? [DEFAULT_PROXY] : (onLocalHost() ? [primary, DEFAULT_PROXY] : [primary]);
-  let last = 'Sin proxy de Windguru';
-  for (const base of bases) {
-    try {
-      const r = await fetch(base.replace(/\/?$/, '/') + '?' + new URLSearchParams(q));
-      if (!r.ok) {
-        last = r.status === 404
-          ? (onLocalHost() ? 'proxy 404. Corré python serve.py y abrí http://localhost:8000/' : 'esa URL de proxy no existe')
-          : `el proxy respondió ${r.status}`;
-        continue;
-      }
-      const j = await r.json();
-      if (base !== primary) { S.proxy = ''; pref.set('proxy',''); const inp=$('proxy'); if (inp) inp.value=''; }
-      return j;
-    } catch (e) { last = e.message || String(e); }
+  let last = onLocalHost()
+    ? 'Sin proxy de Windguru. Corré python serve.py'
+    : 'Este spot no está en el pronóstico publicado de Windguru';
+  if (primary) {
+    const bases = primary === DEFAULT_PROXY ? [DEFAULT_PROXY] : (onLocalHost() ? [primary, DEFAULT_PROXY] : [primary]);
+    for (const base of bases) {
+      try {
+        const r = await fetch(base.replace(/\/?$/, '/') + '?' + new URLSearchParams(q));
+        if (!r.ok) {
+          last = r.status === 404
+            ? (onLocalHost() ? 'proxy 404. Corré python serve.py y abrí http://localhost:8000/' : 'esa URL de proxy no existe')
+            : `el proxy respondió ${r.status}`;
+          continue;
+        }
+        const j = await r.json();
+        if (base !== primary) { S.proxy = ''; pref.set('proxy',''); const inp=$('proxy'); if (inp) inp.value=''; }
+        return j;
+      } catch (e) { last = e.message || String(e); }
+    }
   }
+  const bundled = await wgFromBundle(q);
+  if (bundled) return bundled;
   throw new Error(last);
 }
 function wgSpotName(info, tab){
@@ -859,17 +889,24 @@ function locSummary(l){
   tot.sort((a,b)=>a.s-b.s);
   return {avgTot, peak, rainyH, starH, days:days.size, lo:tot[0], hi:tot[tot.length-1], n:on.length};
 }
-function srcLine(l){
-  const d = DATA.get(locKey(l)); if (!d) return '';
-  const om = d.models.filter(m => m.src==='om').length;
-  const wg = d.models.filter(m => m.src==='wg').length;
-  const on = [];
-  if (S.om) on.push(`${om} Open-Meteo`);
-  if (S.wg && wg) on.push(`${wg} Windguru`);
-  else if (S.wg) {
-    const n = (d.notes || []).find(x => /proxy|Windguru|worker|spot/i.test(x));
-    on.push(n ? n.replace(/^Windguru:\s*/, '') : 'Windguru sin datos');
+function srcLine(){
+  const om = new Set(), wg = new Set();
+  let note = '';
+  for (const l of S.locs) {
+    const d = DATA.get(locKey(l)); if (!d) continue;
+    for (const m of d.models) {
+      if (m.src === 'om') om.add(m.id);
+      if (m.src === 'wg') wg.add(m.id);
+    }
+    if (!note) {
+      const n = (d.notes || []).find(x => /proxy|Windguru|worker|spot/i.test(x));
+      if (n) note = n.replace(/^Windguru:\s*/, '');
+    }
   }
+  const on = [];
+  if (S.om) on.push(`${om.size} Open-Meteo`);
+  if (S.wg && wg.size) on.push(`${wg.size} Windguru`);
+  else if (S.wg) on.push(note || 'Windguru sin datos');
   return on.length ? 'Modelos: ' + on.join(' · ') : '';
 }
 function renderHeadline(){
