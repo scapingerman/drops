@@ -943,7 +943,7 @@ function renderTables(){
   $('tables').innerHTML = S.locs.map((l,li)=>{ const d = DATA.get(locKey(l)); if (!d) return '';
     const rows = d.models.filter(m => sourceOk(m) && !S.off.has(m.id)).map(m=>({name:m.name, color:m.color, vals: days.map(dd=>{ let s=0,n=0; d.times.forEach((t,i)=>{ if(t>=dd.date&&t<dd.date+86400e3&&m.precip[i]!=null){s+=m.precip[i];n++;} }); return n?s:null; })}));
     const avg = days.map((_,k)=>mean(rows.map(r=>r.vals[k])));
-    const tr = (r,cls='') => `<tr class="${cls}"><th class="m"><i style="display:inline-block;width:9px;height:9px;border-radius:3px;background:${r.color};margin-right:6px"></i>${esc(r.name.replace(' · OM',''))}</th>${r.vals.map(v=>`<td style="${cellBg(v)}">${v==null?'–':v<0.1?'0':fmt(v)}</td>`).join('')}${(()=>{ const ok = r.vals.filter(v=>v!=null); const t = ok.reduce((a,b)=>a+b,0); return `<td style="${ok.length?cellBg(t/days.length):''}"><b>${ok.length?fmt(t):'–'}</b></td>`; })()}</tr>`;
+    const tr = (r,cls='') => `<tr class="${cls}"><th class="m"><button class="mname" data-info="${esc(r.name)}" aria-label="Qué es ${esc(r.name)}"><i style="background:${r.color}"></i>${esc(r.name.replace(' · OM',''))}<span class="qi" aria-hidden="true">i</span></button></th>${r.vals.map(v=>`<td style="${cellBg(v)}">${v==null?'–':v<0.1?'0':fmt(v)}</td>`).join('')}${(()=>{ const ok = r.vals.filter(v=>v!=null); const t = ok.reduce((a,b)=>a+b,0); return `<td style="${ok.length?cellBg(t/days.length):''}"><b>${ok.length?fmt(t):'–'}</b></td>`; })()}</tr>`;
     return `${S.locs.length>1?`<div class="card-h" style="padding-top:10px"><i style="width:9px;height:9px;border-radius:50%;background:${LOC_COLORS[li]};display:inline-block"></i>${esc(l.name)}</div>`:''}<div class="scroll"><table class="grid"><thead><tr><th class="m">Modelo</th>${days.map(dd=>`<th>${dLabel(dd.date)}</th>`).join('')}<th>Total</th></tr></thead><tbody>${rows.map(r=>tr(r)).join('')}${tr({name:'Promedio',color:'var(--avg)',vals:avg},'avg')}</tbody></table></div>`; }).join('');
 }
 function visibleModels(l){
@@ -1129,10 +1129,47 @@ $('fdays').addEventListener('click', e => { const b = e.target.closest('[data-n]
   S.fdays = +b.dataset.n; S.range = null; syncSrcUI(); load(); });
 let rz; const ro = new ResizeObserver(()=>{ cancelAnimationFrame(rz); rz = requestAnimationFrame(drawChart); }); ro.observe($('chart'));
 
+/* ---------- burbuja: qué es cada modelo ---------- */
+const MODEL_INFO = [
+  [/^promedio/i,   'El promedio de los modelos que tenés prendidos: casi nunca es el que más acierta un día puntual, pero a la larga es el más confiable.'],
+  [/zephr/i,       'Zephr-HD es el modelo propio de Windguru con celdas de ~3 km: ve tormentas y efectos del relieve muy finos, pero solo mira unos 2–3 días adelante.'],
+  [/wrf/i,         'WRF es un modelo regional (~12 km) que Windguru corre por su cuenta: suma detalle local para los próximos ~3 días.'],
+  [/ifs|ecmwf/i,   'ECMWF (IFS), el centro europeo: considerado el más preciso del mundo, mira unos 10–15 días adelante con celdas de ~9 a 25 km.'],
+  [/gdps|gem/i,    'GEM/GDPS, de Canadá: global de ~15 km y unos 10 días de alcance; aporta otra mirada, con precisión media.'],
+  [/gfs/i,         'GFS, de EE. UU. (NOAA): global de ~13 km que llega a 16 días; bueno para ver la tendencia, más flojo con tormentas puntuales.'],
+  [/icon/i,        'ICON, del servicio alemán (DWD): global de ~13 km con unos 7 días de alcance; suele andar muy bien con la lluvia.'],
+  [/arpege|meteofrance/i, 'ARPEGE, de Météo-France: global con más detalle sobre Europa; mira unos 4 días y por acá es de precisión media.'],
+  [/ukmo/i,        'UKMO, del servicio británico (Met Office): global de ~10 km y unos 7 días; de los más precisos junto con el europeo.'],
+  [/jma/i,         'JMA, de Japón: global de ~20 km con unos 11 días de alcance; más grueso, sirve sobre todo para contrastar.'],
+];
+function modelInfo(name){
+  const hit = MODEL_INFO.find(([re]) => re.test(name));
+  return hit ? hit[1] : 'Un modelo numérico que simula la atmósfera para estimar la lluvia; compararlo con los demás ayuda a ver cuánto consenso hay.';
+}
+function showBubble(btn){
+  const b = $('bubble');
+  if (b._for === btn && b.classList.contains('on')) return hideBubble();
+  const name = btn.dataset.info.replace(' · OM',' · Open-Meteo').replace(' · WG',' · Windguru');
+  b.innerHTML = `<b>${esc(name)}</b>${esc(modelInfo(btn.dataset.info))}`;
+  b._for = btn; b._y = scrollY; b.classList.add('on');
+  const r = btn.getBoundingClientRect(), bw = b.offsetWidth, bh = b.offsetHeight;
+  const left = Math.max(10, Math.min(innerWidth - bw - 10, r.left));
+  const below = r.bottom + bh + 14 < innerHeight;
+  b.style.left = left + 'px';
+  b.style.top = (below ? r.bottom + 10 : r.top - bh - 10) + 'px';
+  b.classList.toggle('up', !below);
+  b.style.setProperty('--ax', Math.max(14, Math.min(bw - 14, r.left + 22 - left)) + 'px');
+}
+function hideBubble(){ const b = $('bubble'); b.classList.remove('on'); b._for = null; }
+$('tables').addEventListener('click', e => { const btn = e.target.closest('.mname'); if (btn) { e.stopPropagation(); showBubble(btn); } });
+document.addEventListener('click', e => { if (!e.target.closest('#bubble')) hideBubble(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') hideBubble(); });
+$('tables').addEventListener('scroll', hideBubble, {capture:true, passive:true});
+
 /* barra superior sólida al scrollear */
 let ticking = false;
 addEventListener('scroll', () => { if (ticking) return; ticking = true; requestAnimationFrame(() => {
-  $('appbar').classList.toggle('solid', scrollY > 60); ticking = false; }); onLeave(); }, {passive:true});
+  $('appbar').classList.toggle('solid', scrollY > 60); ticking = false; }); onLeave(); if ($('bubble')._for && Math.abs(scrollY - $('bubble')._y) > 40) hideBubble(); }, {passive:true});
 
 /* offline */
 const syncOnline = () => document.body.classList.toggle('is-offline', !navigator.onLine);

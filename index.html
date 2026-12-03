@@ -150,6 +150,16 @@ table.grid th.m{text-align:left;color:var(--ink);font-size:12.5px;position:stick
 table.grid td{text-align:center;padding:7px 6px;border-radius:8px;min-width:48px;font-variant-numeric:tabular-nums;white-space:nowrap;background:rgba(255,255,255,.03)}
 table.grid tr.avg td{font-weight:700;box-shadow:inset 0 0 0 1px rgba(255,255,255,.25)}
 
+.mname{display:inline-flex;align-items:center;gap:6px;border:0;background:none;padding:0;font:inherit;color:inherit;font-weight:600;cursor:pointer;white-space:nowrap}
+.mname>i{width:9px;height:9px;border-radius:3px;flex:none}
+.mname .qi{display:inline-grid;place-items:center;width:15px;height:15px;border-radius:50%;background:rgba(255,255,255,.14);color:var(--mute);font:italic 700 10px/1 Georgia,serif;flex:none}
+.mname:hover .qi,.mname:focus-visible .qi{background:var(--rain);color:#06223a}
+.bubble{position:fixed;z-index:70;max-width:min(300px,calc(100vw - 20px));background:#f4f8ff;color:#13203a;border-radius:16px;padding:11px 14px;font-size:13.5px;line-height:1.45;box-shadow:0 14px 34px rgba(0,0,0,.45);opacity:0;transform:translateY(-4px) scale(.97);transform-origin:var(--ax,20px) top;transition:opacity .16s,transform .16s;pointer-events:none}
+.bubble.on{opacity:1;transform:none;pointer-events:auto}
+.bubble.up{transform-origin:var(--ax,20px) bottom}
+.bubble b{display:block;font-size:12px;letter-spacing:.03em;text-transform:uppercase;color:#2b6cb0;margin-bottom:3px}
+.bubble::before{content:"";position:absolute;left:calc(var(--ax,20px) - 7px);top:-6px;width:14px;height:14px;background:inherit;border-radius:3px;transform:rotate(45deg)}
+.bubble.up::before{top:auto;bottom:-6px}
 footer{padding:8px 0 calc(110px + var(--safe-b));font-size:12px;color:var(--faint);text-align:center}
 footer a{color:var(--mute)}
 
@@ -286,6 +296,7 @@ body.is-offline .offline{display:flex}
       <section class="card">
         <div class="card-h"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 10h18M9 4v16"/></svg>Total por día y modelo <span class="grow">mm</span></div>
         <div id="tables"></div>
+        <p class="hint" style="margin:0 16px 14px">Tocá un modelo para saber qué es y qué tan preciso suele ser.</p>
       </section>
     </div>
   </div>
@@ -339,6 +350,7 @@ body.is-offline .offline{display:flex}
 </dialog>
 
 <div class="toast" id="toast" role="status"></div>
+<div class="bubble" id="bubble" role="tooltip"></div>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
@@ -347,6 +359,6 @@ body.is-offline .offline{display:flex}
     <symbol id="logo" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="url(#lgBg)"/><path d="M32 8 L44.38 31.47 A14 14 0 1 1 19.62 31.47 Z" fill="url(#lgDrop)"/><circle cx="32" cy="39" r="7.5" fill="#0a1633"/><circle cx="34.6" cy="36.4" r="2.4" fill="#fff"/></symbol>
   </defs>
 </svg>
-<script src="app.js?v=11"></script>
+<script src="app.js?v=12"></script>
 </body>
 </html>
