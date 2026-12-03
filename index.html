@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b1530">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="SeeDrops: lluvia por hora y por día según varios modelos meteorológicos, con promedio, condiciones actuales y viento.">
+<title>SeeDrops</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="SeeDrops">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="format-detection" content="telephone=no">
+<style>
+:root{
+ --sky0:#0b1a3a;--sky1:#1d3b6e;
+ --card:rgba(9,18,38,.38);--card-b:rgba(255,255,255,.10);--card2:rgba(255,255,255,.06);
+ --ink:#fff;--mute:rgba(226,236,250,.70);--faint:rgba(226,236,250,.45);--line:rgba(255,255,255,.12);
+ --rain:#5cc8ff;--gold:#ffcf3d;--avg:#ffffff;--panel:#13203a;--panel2:rgba(255,255,255,.07);
+ --r:22px;--safe-b:env(safe-area-inset-bottom);
+ --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+ --disp:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Roboto,sans-serif;
+ color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html{-webkit-text-size-adjust:100%;background:var(--sky0)}
+body{margin:0;color:var(--ink);font:15px/1.45 var(--font);background:var(--sky0);overflow-x:clip;touch-action:manipulation;
+ padding:0 env(safe-area-inset-right) 0 env(safe-area-inset-left);-webkit-font-smoothing:antialiased;overscroll-behavior-y:none}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--rain);outline-offset:2px}
+.sky{position:fixed;inset:0;z-index:-1;background:linear-gradient(170deg,var(--sky1) 0%,var(--sky0) 62%);transition:background .8s}
+.sky::after{content:"";position:absolute;inset:0;background:radial-gradient(120% 60% at 80% 0%,rgba(255,255,255,.14),transparent 60%)}
+.wrap{max-width:1120px;margin:0 auto;padding:0 16px}
+
+/* app bar */
+.appbar{position:sticky;top:0;z-index:20;padding-top:env(safe-area-inset-top);transition:background .25s,box-shadow .25s}
+.appbar.solid{background:rgba(10,20,42,.72);-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);box-shadow:0 1px 0 var(--line)}
+.appbar .wrap{display:flex;align-items:center;gap:8px;height:56px}
+.brand{display:flex;align-items:center;gap:8px;font:700 17px/1 var(--disp);letter-spacing:-.01em;margin-right:auto}
+.brand svg{width:28px;height:28px;border-radius:8px}
+.brand .mini{opacity:0;transform:translateY(4px);transition:.25s;font-weight:600;color:var(--mute);font-size:15px}
+.appbar.solid .brand .mini{opacity:1;transform:none}
+.ibtn{display:grid;place-items:center;width:42px;height:42px;border-radius:50%;border:0;background:var(--card2);color:var(--ink)}
+.ibtn svg{width:20px;height:20px}
+.ibtn:active{transform:scale(.94)}
+.ibtn.busy svg{animation:sp 1s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+
+/* hero */
+.hero{text-align:center;padding:6px 0 18px}
+.place{display:inline-flex;align-items:center;gap:6px;border:0;background:none;font:600 30px/1.1 var(--disp);letter-spacing:-.02em;padding:4px 8px;border-radius:12px;max-width:100%}
+.place span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.place svg{width:18px;height:18px;opacity:.7;flex:none}
+.place-sub{color:var(--mute);font-size:14px;margin-top:2px}
+.now{display:flex;align-items:center;justify-content:center;gap:10px;margin:8px 0 2px}
+.now .wx{width:64px;height:64px}
+.temp{font:200 84px/1 var(--disp);letter-spacing:-.04em;font-variant-numeric:tabular-nums;padding-left:.12em}
+.cond{font-size:18px;font-weight:500}
+.hilo{color:var(--mute);font-size:15px;margin-top:2px}
+.hilo b{color:var(--ink);font-weight:600}
+.nowmeta{display:flex;justify-content:center;flex-wrap:wrap;gap:6px;margin-top:12px}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:999px;background:var(--card2);border:1px solid var(--card-b);font-size:13px;color:var(--mute);white-space:nowrap}
+.pill b{color:var(--ink);font-weight:600}
+.pill svg{width:14px;height:14px}
+.compare{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-top:10px}
+
+/* cards */
+.card{background:var(--card);border:1px solid var(--card-b);border-radius:var(--r);margin-bottom:12px}
+.card-h{display:flex;align-items:center;gap:8px;padding:12px 16px 0;color:var(--mute);font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
+.card-h svg{width:15px;height:15px}
+.card-h .grow{margin-left:auto;text-transform:none;letter-spacing:0;font-weight:500}
+.summary{padding:12px 16px 16px}
+.summary h1{font:600 21px/1.25 var(--disp);margin:0 0 4px;letter-spacing:-.01em;text-wrap:balance}
+.summary p{margin:0;color:var(--mute);font-size:14px}
+
+/* day strip */
+.days{display:flex;gap:6px;overflow-x:auto;padding:12px 12px 14px;scroll-snap-type:x proximity;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.days::-webkit-scrollbar{display:none}
+.day{flex:none;scroll-snap-align:start;width:66px;border-radius:18px;border:1px solid transparent;background:var(--card2);display:flex;flex-direction:column;align-items:center;gap:3px;padding:10px 4px 9px;line-height:1.1;transition:background .15s,border-color .15s}
+.day .dw{font-size:12px;color:var(--mute);font-weight:600;text-transform:capitalize}
+.day .dn{font-size:13px;font-weight:600}
+.day svg.wx{width:30px;height:30px;margin:2px 0}
+.day .tt{font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums}.day .tt b{color:var(--ink)}
+.day .bar{width:6px;height:26px;border-radius:3px;background:var(--panel2);display:flex;align-items:flex-end;overflow:hidden;margin-top:2px}
+.day .bar i{display:block;width:100%;background:linear-gradient(var(--rain),#2b8fd9);border-radius:3px}
+.day .mm{font-size:12px;font-weight:700;color:var(--rain);font-variant-numeric:tabular-nums}
+.day .mm.dry{color:var(--faint);font-weight:500}
+.day .st{font-size:10px;color:var(--gold);height:11px;letter-spacing:-1px}
+.day.in{background:rgba(92,200,255,.16);border-color:rgba(92,200,255,.35)}
+.day.edge{background:rgba(92,200,255,.30);border-color:var(--rain)}
+.rangebar{display:flex;align-items:center;gap:8px;padding:0 16px 12px;font-size:13px;color:var(--mute);min-height:20px}
+.link{border:0;background:none;color:var(--rain);font-weight:600;padding:4px 0;font-size:13px}
+
+/* chart */
+.ctrl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 12px 4px}
+.seg{display:inline-flex;padding:3px;border-radius:12px;background:rgba(0,0,0,.25);border:1px solid var(--card-b)}
+.seg button{border:0;background:none;min-height:32px;padding:0 12px;border-radius:9px;font-size:13px;font-weight:600;color:var(--mute);transition:background .15s,color .15s}
+.seg button[aria-pressed=true]{background:rgba(255,255,255,.16);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.zoomctl{margin-left:auto;display:flex;gap:4px}
+.zoomctl button{min-width:34px;height:34px;border-radius:10px;border:1px solid var(--card-b);background:var(--card2);font-weight:700;font-size:16px;padding:0 9px}
+.zoomctl button#zoomReset{font-size:12px}
+.zoomctl button:disabled{opacity:.3}
+.fig{position:relative;height:clamp(300px,46vh,520px);margin:0 4px}
+.fig>svg#chart{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y;user-select:none;-webkit-user-select:none;overflow:hidden;cursor:crosshair}
+.sel{position:absolute;display:none;background:rgba(92,200,255,.18);border-inline:1px solid var(--rain);pointer-events:none;z-index:4}
+.brush{display:block;width:calc(100% - 8px);margin:2px 4px 0;height:34px;touch-action:none;cursor:ew-resize}
+.hint{margin:6px 16px 0;font-size:12px;color:var(--faint)}
+.tip{position:absolute;pointer-events:none;background:rgba(14,24,46,.94);border:1px solid var(--card-b);border-radius:14px;padding:9px 11px;font-size:12.5px;box-shadow:0 14px 30px rgba(0,0,0,.45);min-width:168px;max-width:240px;z-index:5;display:none;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.tip b{font-weight:600}
+.tip .h{font-size:13.5px;margin-bottom:3px}
+.tip .r{display:flex;align-items:center;gap:8px;justify-content:space-between;white-space:nowrap;line-height:1.55}
+.tip .r span:first-child{display:flex;align-items:center;gap:6px;overflow:hidden;text-overflow:ellipsis}
+.tip .sw{width:10px;height:3px;border-radius:2px;display:inline-block;flex:none}
+.legend{display:flex;gap:6px;overflow-x:auto;padding:10px 12px 14px;scrollbar-width:none}
+.legend::-webkit-scrollbar{display:none}
+.chip{flex:none;display:inline-flex;align-items:center;gap:7px;min-height:34px;padding:0 12px;border-radius:999px;border:1px solid var(--card-b);background:var(--card2);font-size:13px;font-weight:500;white-space:nowrap;transition:opacity .15s}
+.chip.off{opacity:.38}
+.chip .sw{width:14px;height:4px;border-radius:2px}
+.chip .dot{width:9px;height:9px;border-radius:50%}
+.state{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);text-align:center;padding:24px;font-size:14px}
+
+/* stats */
+.stats{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));margin-bottom:12px}
+.stats .card{margin:0}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:12px}
+.tile{background:var(--card2);border-radius:16px;padding:12px 13px}
+.tile .k{font-size:11.5px;color:var(--mute);font-weight:600;letter-spacing:.03em;text-transform:uppercase;display:flex;align-items:center;gap:5px}
+.tile .k svg{width:13px;height:13px}
+.tile .v{font:600 24px/1.15 var(--disp);margin-top:6px;font-variant-numeric:tabular-nums;letter-spacing:-.01em;white-space:nowrap}
+.tile .v small{font-size:13px;color:var(--mute);font-weight:500;margin-left:2px}
+.tile .s{font-size:12px;color:var(--mute);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile.big{grid-column:1/-1;display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
+.tile.big .v{font-size:40px;font-weight:300;letter-spacing:-.03em}
+.spread{flex:1;max-width:190px;padding-bottom:6px}
+.spread .track{position:relative;height:6px;border-radius:3px;background:rgba(255,255,255,.1)}
+.spread .rng{position:absolute;top:0;bottom:0;border-radius:3px;background:linear-gradient(90deg,#7dd3fc,#2b8fd9)}
+.spread .mk{position:absolute;top:-3px;width:12px;height:12px;border-radius:50%;background:#fff;border:2px solid var(--panel);transform:translateX(-50%)}
+.spread .slbl{display:flex;justify-content:space-between;font-size:11px;color:var(--mute);margin-top:6px}
+.stars{color:var(--gold);letter-spacing:1px}
+
+/* table */
+.scroll{overflow-x:auto;padding:8px 10px 12px;-webkit-overflow-scrolling:touch}
+table.grid{border-collapse:separate;border-spacing:3px;font-size:13px;width:100%}
+table.grid th{font-weight:600;color:var(--mute);font-size:11.5px;padding:4px 6px;text-align:center;white-space:nowrap}
+table.grid th.m{text-align:left;color:var(--ink);font-size:12.5px;position:sticky;left:0;background:#13213d;border-radius:8px;z-index:1}
+table.grid td{text-align:center;padding:7px 6px;border-radius:8px;min-width:48px;font-variant-numeric:tabular-nums;white-space:nowrap;background:rgba(255,255,255,.03)}
+table.grid tr.avg td{font-weight:700;box-shadow:inset 0 0 0 1px rgba(255,255,255,.25)}
+
+footer{padding:8px 0 calc(110px + var(--safe-b));font-size:12px;color:var(--faint);text-align:center}
+footer a{color:var(--mute)}
+
+/* dock */
+.dock{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + var(--safe-b));z-index:30;display:flex;gap:4px;padding:6px;border-radius:24px;background:rgba(12,22,44,.78);border:1px solid var(--card-b);-webkit-backdrop-filter:blur(20px) saturate(1.5);backdrop-filter:blur(20px) saturate(1.5);box-shadow:0 12px 32px rgba(0,0,0,.4)}
+.dock button{display:flex;flex-direction:column;align-items:center;gap:2px;border:0;background:none;min-width:70px;padding:7px 10px 6px;border-radius:18px;font-size:11px;font-weight:600;color:var(--mute)}
+.dock button svg{width:22px;height:22px}
+.dock button:active{background:var(--card2)}
+.dock button.hl{color:var(--ink)}
+
+/* sheets */
+dialog.sheet{position:fixed;inset:auto 0 0 0;margin:0 auto;width:100%;max-width:560px;max-height:min(88dvh,760px);border:0;padding:0;border-radius:26px 26px 0 0;background:#111d36;color:var(--ink);box-shadow:0 -10px 40px rgba(0,0,0,.5);overflow:hidden;display:flex;flex-direction:column}
+dialog.sheet:not([open]){display:none}
+dialog.sheet[open]{animation:up .28s cubic-bezier(.2,.9,.3,1)}
+dialog.sheet::backdrop{background:rgba(0,0,0,.5);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)}
+@keyframes up{from{transform:translateY(40%);opacity:.4}}
+@media(min-width:700px){dialog.sheet{inset:0;margin:auto;border-radius:26px;height:fit-content}}
+.grab{width:38px;height:5px;border-radius:3px;background:rgba(255,255,255,.25);margin:8px auto 0;flex:none}
+.sheet-h{display:flex;align-items:center;gap:8px;padding:10px 16px 6px;flex:none}
+.sheet-h h2{font:700 20px var(--disp);margin:0 auto 0 0;letter-spacing:-.01em}
+.sheet-b{overflow-y:auto;padding:4px 16px calc(20px + var(--safe-b));-webkit-overflow-scrolling:touch}
+.searchf{position:relative;margin:4px 0 10px}
+.searchf input{width:100%;height:46px;border-radius:14px;border:1px solid var(--card-b);background:rgba(255,255,255,.08);padding:0 14px 0 40px;font-size:16px;-webkit-appearance:none;appearance:none}
+.searchf input::placeholder{color:var(--faint)}
+.searchf svg{position:absolute;left:13px;top:14px;width:18px;height:18px;color:var(--mute)}
+.list{display:flex;flex-direction:column;gap:6px}
+.row{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:12px 14px;border-radius:16px;border:1px solid var(--card-b);background:rgba(255,255,255,.05);font-size:15px}
+.row small{display:block;color:var(--mute);font-size:12.5px;margin-top:1px}
+.row .grow{flex:1;overflow:hidden}
+.row .grow b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .dot{width:12px;height:12px;border-radius:50%;flex:none}
+.row .x{border:0;background:var(--card2);width:32px;height:32px;border-radius:50%;display:grid;place-items:center;color:var(--mute);font-size:18px;flex:none}
+.row .tag{font-size:11px;font-weight:700;color:var(--rain);background:rgba(92,200,255,.14);padding:2px 7px;border-radius:6px;flex:none}
+.row:disabled{opacity:.6}
+.lbl{font-size:12px;color:var(--mute);font-weight:600;letter-spacing:.05em;text-transform:uppercase;margin:16px 4px 8px}
+.group{border-radius:16px;background:rgba(255,255,255,.05);border:1px solid var(--card-b);overflow:hidden}
+.opt{display:flex;align-items:center;gap:12px;padding:12px 14px;min-height:54px}
+.opt+.opt{border-top:1px solid var(--line)}
+.opt .grow{flex:1}
+.opt small{display:block;color:var(--mute);font-size:12.5px}
+.switch{position:relative;width:51px;height:31px;flex:none}
+.switch input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer;z-index:1}
+.switch i{position:absolute;inset:0;border-radius:16px;background:rgba(255,255,255,.18);transition:background .2s}
+.switch i::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.3);transition:transform .2s}
+.switch input:checked+i{background:#34c759}
+.switch input:checked+i::after{transform:translateX(20px)}
+.field{width:100%;height:44px;border-radius:12px;border:1px solid var(--card-b);background:rgba(255,255,255,.08);padding:0 12px;font-size:16px}
+.note{font-size:12.5px;color:var(--mute);margin:8px 4px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:46px;padding:0 18px;border-radius:14px;border:0;background:var(--rain);color:#06223a;font-weight:700;font-size:15px;width:100%}
+
+.toast{position:fixed;left:50%;bottom:calc(92px + var(--safe-b));transform:translate(-50%,10px);background:rgba(255,255,255,.95);color:#0b1530;padding:10px 16px;border-radius:14px;font-weight:600;font-size:14px;opacity:0;transition:opacity .25s,transform .25s;pointer-events:none;z-index:60;max-width:calc(100% - 32px);text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.skel{display:inline-block;border-radius:8px;background:linear-gradient(90deg,rgba(255,255,255,.08),rgba(255,255,255,.18),rgba(255,255,255,.08));background-size:200% 100%;animation:sh 1.2s infinite}
+@keyframes sh{to{background-position:-200% 0}}
+.offline{display:none;margin:0 auto 10px;width:fit-content}
+body.is-offline .offline{display:flex}
+
+@media(min-width:900px){
+ .layout{display:grid;grid-template-columns:340px 1fr;gap:12px;align-items:start}
+ .layout .side{position:sticky;top:72px}
+ .hero{padding-top:20px}
+ .fig{height:clamp(360px,52vh,560px)}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="sky" id="sky"></div>
+
+<header class="appbar" id="appbar"><div class="wrap">
+  <div class="brand">
+    <svg viewBox="0 0 64 64" aria-hidden="true"><use href="#logo"/></svg>
+    <span>SeeDrops</span><span class="mini" id="miniPlace"></span>
+  </div>
+  <button class="ibtn" id="installBtn" hidden aria-label="Instalar app"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg></button>
+  <button class="ibtn" id="refreshBtn" aria-label="Actualizar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg></button>
+</div></header>
+
+<main class="wrap">
+  <div class="layout">
+    <div class="side">
+      <section class="hero" id="hero">
+        <button class="place" id="placeBtn" aria-label="Cambiar lugar"><span id="placeName">Cargando…</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg></button>
+        <div class="place-sub" id="placeSub">&nbsp;</div>
+        <div class="now" id="now"><span class="skel" style="width:150px;height:84px"></span></div>
+        <div class="cond" id="cond">&nbsp;</div>
+        <div class="hilo" id="hilo">&nbsp;</div>
+        <div class="nowmeta" id="nowmeta"></div>
+        <div class="compare" id="compare"></div>
+      </section>
+      <div class="pill offline" id="offline">Sin conexión · datos guardados</div>
+
+      <section class="card">
+        <div class="card-h"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3C9 8 6 11 6 15a6 6 0 0 0 12 0c0-4-3-7-6-12z"/></svg>Resumen de lluvia</div>
+        <div class="summary"><h1 id="headline">Cargando pronóstico…</h1><p id="subline">&nbsp;</p></div>
+      </section>
+    </div>
+
+    <div class="main">
+      <section class="card">
+        <div class="card-h"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Pronóstico diario<span class="grow" id="rangeTop"></span></div>
+        <div class="days" id="days" aria-label="Elegí el rango: tocá el primer día y después el último"></div>
+        <div class="rangebar"><span id="rangeLbl"></span><button class="link" id="allDays" hidden>Ver todos los días</button></div>
+      </section>
+
+      <section class="card">
+        <div class="card-h"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 20h18M5 16l4-6 4 3 6-8"/></svg>Lluvia por modelo</div>
+        <div class="ctrl">
+          <div class="seg" role="group" aria-label="Vista">
+            <button id="vHour" aria-pressed="true">Hora</button><button id="vDay" aria-pressed="false">Día</button>
+          </div>
+          <div class="seg" role="group" aria-label="Modo">
+            <button id="mInst" aria-pressed="true">mm/h</button><button id="mCum" aria-pressed="false">Acumulada</button>
+          </div>
+          <div class="zoomctl">
+            <button type="button" id="zoomOut" aria-label="Alejar">−</button>
+            <button type="button" id="zoomIn" aria-label="Acercar">+</button>
+            <button type="button" id="zoomReset" disabled>Todo</button>
+          </div>
+        </div>
+        <div class="fig" id="fig">
+          <svg id="chart" role="img" aria-label="Gráfico de lluvia por modelo"></svg>
+          <div class="sel" id="sel"></div>
+          <div class="tip" id="tip"></div>
+          <div class="state" id="state"></div>
+        </div>
+        <svg id="brush" class="brush" aria-label="Línea de tiempo del pronóstico"></svg>
+        <p class="hint" id="hint">Deslizá sobre el gráfico para ver cada hora. Pellizcá para hacer zoom; la barra de abajo mueve el tramo.</p>
+        <div class="legend" id="legend"></div>
+      </section>
+
+      <div class="stats" id="stats"></div>
+
+      <section class="card">
+        <div class="card-h"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 10h18M9 4v16"/></svg>Total por día y modelo <span class="grow">mm</span></div>
+        <div id="tables"></div>
+      </section>
+    </div>
+  </div>
+</main>
+<footer><div class="wrap">Datos: <a href="https://open-meteo.com/" rel="noopener">Open-Meteo.com</a> (CC BY 4.0) · GFS, ICON, ECMWF, GEM, ARPEGE, UKMO, JMA · Windguru opcional.<br>Horarios en hora local de cada lugar. <span id="updated"></span></div></footer>
+
+<nav class="dock" aria-label="Acciones">
+  <button id="dockPlaces" class="hl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>Lugares</button>
+  <button id="shareBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M8 7l4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>Compartir</button>
+  <button id="dockSettings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>Ajustes</button>
+</nav>
+
+<dialog class="sheet" id="placesSheet" aria-labelledby="placesTitle">
+  <div class="grab"></div>
+  <div class="sheet-h"><h2 id="placesTitle">Lugares</h2><button class="ibtn" data-close aria-label="Cerrar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <div class="sheet-b">
+    <div class="searchf" id="searchBox">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+      <input id="search" type="search" placeholder="Buscar ciudad o spot Windguru…" autocomplete="off" enterkeyhint="search" aria-label="Buscar lugar">
+    </div>
+    <div class="list" id="results" hidden></div>
+    <div class="lbl" id="locsLbl">En pantalla</div>
+    <div class="list" id="locs"></div>
+    <p class="note">Podés comparar hasta 4 lugares. También acepta el número o el link de un spot de Windguru.</p>
+  </div>
+</dialog>
+
+<dialog class="sheet" id="settingsSheet" aria-labelledby="setTitle">
+  <div class="grab"></div>
+  <div class="sheet-h"><h2 id="setTitle">Ajustes</h2><button class="ibtn" data-close aria-label="Cerrar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <div class="sheet-b">
+    <div class="lbl">Fuentes de datos</div>
+    <div class="group">
+      <label class="opt"><span class="grow">Open-Meteo<small>7 modelos globales, sin clave</small></span><span class="switch"><input type="checkbox" id="togOm" checked><i></i></span></label>
+      <label class="opt"><span class="grow">Windguru<small>Suma sus modelos cuando el lugar tiene spot</small></span><span class="switch"><input type="checkbox" id="togWg" checked><i></i></span></label>
+    </div>
+    <div class="lbl">Días de pronóstico</div>
+    <div class="seg" role="group" aria-label="Días de pronóstico" id="fdays" style="width:100%;display:flex">
+      <button data-n="7" style="flex:1">7</button><button data-n="10" style="flex:1">10</button><button data-n="14" style="flex:1">14</button><button data-n="16" style="flex:1">16</button>
+    </div>
+    <div class="lbl" id="proxyLbl">Proxy de Windguru</div>
+    <input class="field" id="proxy" type="url" inputmode="url" placeholder="vacío = /wg-proxy (local)">
+    <p class="note">Con <code>python serve.py</code> dejalo vacío. Publicada en la web, pegá la URL del worker de Cloudflare.</p>
+    <div id="installBox">
+      <div class="lbl">Instalar</div>
+      <div class="group"><div class="opt"><span class="grow" id="installTxt">Agregala a la pantalla de inicio para abrirla como una app.</span></div></div>
+    </div>
+    <div class="lbl">Estrellas de viento</div>
+    <p class="note">Salen del viento medio de los modelos activos: ≥11 kn <span class="stars">★</span>, ≥16 kn <span class="stars">★★</span>, ≥22 kn <span class="stars">★★★</span>. Si el spot de Windguru trae sus propios umbrales, usa esos. En la vista por día se muestra la mejor hora.</p>
+  </div>
+</dialog>
+
+<div class="toast" id="toast" role="status"></div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="lgBg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1e4fa8"/><stop offset="1" stop-color="#0a1633"/></linearGradient>
+    <linearGradient id="lgDrop" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#bff0ff"/><stop offset="1" stop-color="#3fb4f5"/></linearGradient>
+    <symbol id="logo" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="url(#lgBg)"/><path d="M32 8 L44.38 31.47 A14 14 0 1 1 19.62 31.47 Z" fill="url(#lgDrop)"/><circle cx="32" cy="39" r="7.5" fill="#0a1633"/><circle cx="34.6" cy="36.4" r="2.4" fill="#fff"/></symbol>
+  </defs>
+</svg>
+<script src="app.js?v=8"></script>
+</body>
+</html>
