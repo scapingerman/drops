@@ -23,7 +23,6 @@ const DEFAULT_LOCS = [
   {name:'Embalse Río Tercero', sub:'Argentina', lat:-32.1991, lon:-64.4884, spot:'181974'},
 ];
 const defaultLocs = () => DEFAULT_LOCS.map(l => ({...l}));
-const isOldDefault = locs => locs.length === 1 && String(locs[0].spot) === '359390';
 const HALO = '#0f1c36';
 
 /* ---------- estado ---------- */
@@ -220,7 +219,8 @@ async function wgFromBundle(q){
       const sn = normTxt(s.spotname);
       return !n || sn.includes(n) || n.includes(sn);
     });
-    return {spots};
+    // El archivo publicado no es el buscador de Windguru: solo confirma estos spots.
+    return {spots, partial: true};
   }
   const spot = b.spots?.[String(q.id_spot)];
   if (!spot) return null;
@@ -347,24 +347,41 @@ function mergeForecasts(parts){
   return {times, models, tz: ok.find(p=>p.tz && p.tz!=='local')?.tz || ok[0].tz, limits: ok.find(p=>p.limits)?.limits};
 }
 
+const CTRY_ALIAS = {
+  argentina:'ar', spain:'es', espana:'es', mexico:'mx', colombia:'co', chile:'cl',
+  brasil:'br', brazil:'br', uruguay:'uy', paraguay:'py', peru:'pe', bolivia:'bo',
+  france:'fr', francia:'fr', italy:'it', italia:'it', portugal:'pt',
+  germany:'de', alemania:'de', 'united states':'us', 'estados unidos':'us', usa:'us',
+  'united kingdom':'gb', 'reino unido':'gb',
+};
+function sameCountry(a, b){
+  if (!a || !b) return false;
+  const x = CTRY_ALIAS[normTxt(a)] || normTxt(a);
+  const y = CTRY_ALIAS[normTxt(b)] || normTxt(b);
+  return x === y;
+}
+function bestWgSpot(spots, name, country){
+  const n = normTxt(name), ctry = normTxt(country);
+  let best = null, bestScore = 0;
+  for (const s of spots || []) {
+    if (!s?.spotname || !s.id_spot) continue;
+    const sn = normTxt(s.spotname);
+    if (ctry && s.country && !sameCountry(country, s.country)) continue;
+    let score = 0;
+    if (sn === n) score = 100;
+    else if (n.length >= 3 && sn.startsWith(n)) score = 70;
+    else continue;
+    if (ctry && sameCountry(country, s.country)) score += 20;
+    score -= Math.min(sn.length, 80) / 1000;
+    if (score > bestScore) { best = s; bestScore = score; }
+  }
+  return bestScore >= 55 ? best : null;
+}
 async function findWgSpot(name, country){
   try {
     const j = await wgGet({q:'search_spots', search:name});
-    const spots = (j.spots || []).filter(s => s.spotname && s.id_spot);
-    if (!spots.length) return null;
-    const n = normTxt(name);
-    const ctry = normTxt(country);
-    const scored = spots.map(s => {
-      const sn = normTxt(s.spotname);
-      let score = 0;
-      if (sn === n) score += 100;
-      else if (sn.startsWith(n) || n.startsWith(sn)) score += 60;
-      else if (sn.includes(n) || n.includes(sn)) score += 30;
-      if (ctry && normTxt(s.country) === ctry) score += 25;
-      if (normTxt(s.country) === 'argentina') score += 5;
-      return {s, score};
-    }).filter(x => x.score >= 30).sort((a,b)=>b.score-a.score);
-    return scored[0] ? String(scored[0].s.id_spot) : null;
+    const hit = bestWgSpot(j.spots, name, country);
+    return hit ? String(hit.id_spot) : null;
   } catch { return null; }
 }
 
@@ -374,14 +391,16 @@ async function fetchLoc(l){
   if (!wantOm && !wantWg) throw new Error('Faltan coordenadas o un spot de Windguru');
   const notes = [];
   const tasks = [];
-  const nowP = wantOm ? fetchNow(l).catch(() => null) : null;
-  if (wantOm) tasks.push(fetchOM(l).then(d => ({ok:d})).catch(e => ({err:'Open-Meteo: '+e.message})));
+  const here = {lat:l.lat, lon:l.lon};
+  const nowP = wantOm ? fetchNow({...l, lat:here.lat, lon:here.lon}).catch(() => null) : null;
+  if (wantOm) tasks.push(fetchOM({...l, lat:here.lat, lon:here.lon}).then(d => ({ok:d})).catch(e => ({err:'Open-Meteo: '+e.message})));
   if (wantWg) tasks.push(fetchWG(l).then(d => {
-    if (isFinite(l.lat) && isFinite(l.lon) && isFinite(d.lat) && isFinite(d.lon) && distKm(l, d) > 80) {
-      l.spot = undefined; // el match automático no era este lugar
-      return {err:'Windguru: el spot no coincide con este punto'};
+    if ([here.lat, here.lon, d.lat, d.lon].every(isFinite) && distKm(here, d) > 80) {
+      l.spot = undefined;
+      l.lat = here.lat; l.lon = here.lon;
+      return {err:'Windguru: el spot queda lejos de esta ciudad'};
     }
-    if ((!isFinite(l.lat) || !isFinite(l.lon)) && isFinite(d.lat) && isFinite(d.lon)) {
+    if ((!isFinite(here.lat) || !isFinite(here.lon)) && isFinite(d.lat) && isFinite(d.lon)) {
       l.lat = d.lat; l.lon = d.lon;
     }
     return {ok:d};
@@ -809,7 +828,7 @@ function setState(html){ const s=$('state'); s.innerHTML = html; s.style.display
 function renderLocs(){
   const multi = S.locs.length > 1;
   $('locs').innerHTML = S.locs.map((l,i)=>{ const d = DATA.get(locKey(l)); const t = d?.now?.cur?.temperature_2m;
-    return `<div class="row"><i class="dot" style="background:${locColor(i)}"></i><span class="grow"><b>${esc(l.name)}</b><small>${esc([l.sub, t!=null ? Math.round(t)+'°' : null].filter(Boolean).join(' · ') || '—')}</small></span>${l.spot && S.wg ? '<span class="tag">WG</span>' : ''}${multi?`<button class="x" data-rm="${i}" aria-label="Quitar ${esc(l.name)}">×</button>`:''}</div>`; }).join('');
+    return `<div class="row"><i class="dot" style="background:${locColor(i)}"></i><span class="grow"><b>${esc(l.name)}</b><small>${esc([l.sub, t!=null ? Math.round(t)+'°' : null].filter(Boolean).join(' · ') || '—')}</small></span>${l.spot && S.wg ? '<span class="wgmark" title="Tiene spot en Windguru">WG</span>' : ''}${multi?`<button class="x" data-rm="${i}" aria-label="Quitar ${esc(l.name)}">×</button>`:''}</div>`; }).join('');
   $('locsLbl').textContent = multi ? `Comparando ${S.locs.length} lugares` : 'En pantalla';
   $('searchBox').hidden = S.locs.length >= MAX_LOCS;
   $('search').placeholder = S.locs.length ? 'Agregar otro lugar para comparar…' : 'Buscar ciudad o spot Windguru…';
@@ -985,28 +1004,55 @@ function parseWgSpot(q){
   return m ? m[1] : null;
 }
 const pinIco = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="flex:none;opacity:.6"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>';
+const wgMark = on => on
+  ? '<span class="wgmark" title="Hay spot en Windguru">WG</span>'
+  : '<span class="wgmark off" title="Sin spot en Windguru">WG</span>';
 async function doSearch(q){
   const box = $('results'); const seq = ++sSeq;
   const id = parseWgSpot(q);
   if (id) {
-    box.innerHTML = `<button class="row" data-wg="${esc(id)}" data-wgn="Spot ${esc(id)}">${pinIco}<span class="grow"><b>Spot Windguru #${esc(id)}</b><small>Agregar por número de spot</small></span><span class="tag">WG</span></button>`;
+    box.innerHTML = `<button class="row" data-wg="${esc(id)}" data-wgn="Spot ${esc(id)}">${pinIco}<span class="grow"><b>Spot Windguru #${esc(id)}</b><small>Agregar por número de spot</small></span>${wgMark(true)}</button>`;
     box.hidden = false; return;
   }
   if (q.length < 2) { box.hidden = true; return; }
   box.hidden = false; box.innerHTML = `<div class="row" style="justify-content:center;color:var(--mute)">${spinner()}</div>`;
   const bits = [];
-  let geo = [], wg = [];
+  let geo = [], wg = [], know = false;
   const [gRes, wRes] = await Promise.allSettled([
     fetch(`https://geocoding-api.open-meteo.com/v1/search?${new URLSearchParams({name:q, count:6, language:'es', format:'json'})}`).then(r=>r.json()),
     wgGet({q:'search_spots', search:q}),
   ]);
   if (seq !== sSeq) return; // llegó una búsqueda más nueva
   if (gRes.status === 'fulfilled') geo = gRes.value.results || [];
-  if (wRes.status === 'fulfilled') wg = (wRes.value.spots || []).filter(s => s.spotname).slice(0, 5);
-  box._res = geo; box._wg = wg;
-  geo.forEach((p,i) => bits.push(`<button class="row" data-geo="${i}">${pinIco}<span class="grow"><b>${esc(p.name)}</b><small>${esc([p.admin1,p.country].filter(Boolean).join(', '))}</small></span></button>`));
-  wg.forEach((s,i) => bits.push(`<button class="row" data-wgi="${i}">${pinIco}<span class="grow"><b>${esc(s.spotname)}</b><small>${esc([s.country, s.nickname ? 'de '+s.nickname : null].filter(Boolean).join(' · '))}</small></span><span class="tag">WG</span></button>`));
+  if (wRes.status === 'fulfilled') {
+    wg = (wRes.value.spots || []).filter(s => s.spotname);
+    know = !wRes.value.partial;
+  }
+  box._res = geo; box._wg = wg; box._hit = [];
+  const used = new Set();
+  geo.forEach((p,i) => {
+    const hit = bestWgSpot(wg, p.name, p.country);
+    if (hit) { box._hit[i] = String(hit.id_spot); used.add(String(hit.id_spot)); }
+    const mark = hit ? wgMark(true) : (know ? wgMark(false) : '');
+    bits.push(`<button class="row" data-geo="${i}">${pinIco}<span class="grow"><b>${esc(p.name)}</b><small>${esc([p.admin1,p.country].filter(Boolean).join(', '))}</small></span>${mark}</button>`);
+  });
+  wg.filter(s => !used.has(String(s.id_spot))).slice(0, 5).forEach((s,i) => {
+    bits.push(`<button class="row" data-wgi="${wg.indexOf(s)}">${pinIco}<span class="grow"><b>${esc(s.spotname)}</b><small>${esc([s.country, s.nickname ? 'de '+s.nickname : null].filter(Boolean).join(' · '))}</small></span>${wgMark(true)}</button>`);
+  });
+  const missing = geo.some((_,i) => !box._hit[i]);
+  if (missing) bits.push(`<div class="row"><span class="grow"><b>Sin spot en la lista</b><small>Abrí ese lugar en Windguru y pegá el link o el número de la URL arriba.</small></span></div>`);
   box.innerHTML = bits.length ? bits.join('') : `<div class="row" style="color:var(--mute)">Sin resultados para “${esc(q)}”</div>`;
+}
+function addPastedSpot(){
+  const id = parseWgSpot($('wgPaste').value);
+  if (!id) return toast('Pegá el link de Windguru o solo el número. Está al final de la URL.');
+  const geo = $('results')._res || [];
+  const hit = $('results')._hit || [];
+  const searchingCity = !parseWgSpot(($('search').value || '').trim());
+  const p = searchingCity && geo[0] && !hit[0] ? geo[0] : null;
+  $('wgPaste').value = '';
+  if (p) return addLoc({name:p.name, lat:p.latitude, lon:p.longitude, sub:[p.admin1, p.country].filter(Boolean).join(', '), spot:id});
+  return addLoc({name:'Spot '+id, spot:id});
 }
 function addLoc(l){
   if (S.locs.length >= MAX_LOCS) return toast(`Máximo ${MAX_LOCS} lugares`);
@@ -1035,6 +1081,8 @@ for (const d of document.querySelectorAll('dialog.sheet')) {
 
 /* ---------- eventos ---------- */
 $('search').addEventListener('input', e => { clearTimeout(sTimer); const q = e.target.value.trim(); sTimer = setTimeout(()=>doSearch(q), 280); });
+$('wgPasteBtn').addEventListener('click', addPastedSpot);
+$('wgPaste').addEventListener('keydown', e => { if (e.key==='Enter'){ e.preventDefault(); addPastedSpot(); } });
 $('search').addEventListener('keydown', e => { if (e.key==='Enter'){ e.preventDefault(); const b = $('results').querySelector('button:not([disabled])'); if (b) b.click(); } });
 $('results').addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return;
@@ -1047,8 +1095,12 @@ $('results').addEventListener('click', async e => {
   if (p) {
     b.disabled = true;
     const loc = {name:p.name, lat:p.latitude, lon:p.longitude, sub:[p.admin1, p.country].filter(Boolean).join(', ')};
-    const spot = await findWgSpot(p.name, p.country);
-    if (spot) loc.spot = spot;
+    const known = $('results')._hit?.[+b.dataset.geo];
+    if (known) loc.spot = known;
+    else if (!b.querySelector('.wgmark.off')) {
+      const spot = await findWgSpot(p.name, p.country);
+      if (spot) loc.spot = spot;
+    }
     return addLoc(loc);
   }
 });
@@ -1203,7 +1255,7 @@ const savedOm = pref.get('om', null), savedWg = pref.get('wg', null);
 if (typeof savedOm === 'boolean') S.om = savedOm;
 if (typeof savedWg === 'boolean') S.wg = savedWg;
 if (!readHash()) { const last = pref.get('last',''); if (last) { history.replaceState(null,'',last); readHash(); } }
-if (!S.locs.length || isOldDefault(S.locs)) S.locs = defaultLocs();
+if (!S.locs.length) S.locs = defaultLocs();
 S.locs = S.locs.filter(l => l && ((isFinite(l.lat)&&isFinite(l.lon)) || /^\d+$/.test(String(l.spot||''))));
 if (!S.locs.length) S.locs = defaultLocs();
 for (const l of S.locs) {

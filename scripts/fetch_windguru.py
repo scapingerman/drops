@@ -8,6 +8,7 @@ import urllib.request
 from pathlib import Path
 
 SPOTS = [
+    ("359390", "Córdoba"),
     ("179452", "Río Cuarto"),
     ("181974", "Embalse Río Tercero"),
 ]

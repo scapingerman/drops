@@ -192,7 +192,8 @@ dialog.sheet::backdrop{background:rgba(0,0,0,.5);-webkit-backdrop-filter:blur(2p
 .row .grow b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .row .dot{width:12px;height:12px;border-radius:50%;flex:none}
 .row .x{border:0;background:var(--card2);width:32px;height:32px;border-radius:50%;display:grid;place-items:center;color:var(--mute);font-size:18px;flex:none}
-.row .tag{font-size:11px;font-weight:700;color:var(--rain);background:rgba(92,200,255,.14);padding:2px 7px;border-radius:6px;flex:none}
+.wgmark{flex:none;display:inline-grid;place-items:center;min-width:28px;height:22px;padding:0 6px;border-radius:7px;background:#7fd3ff;color:#06223a;font:800 11px/1 var(--disp);letter-spacing:.04em}
+.wgmark.off{background:transparent;color:var(--faint);box-shadow:inset 0 0 0 1px rgba(255,255,255,.22)}
 .row:disabled{opacity:.6}
 .lbl{font-size:12px;color:var(--mute);font-weight:600;letter-spacing:.05em;text-transform:uppercase;margin:16px 4px 8px}
 .group{border-radius:16px;background:rgba(255,255,255,.05);border:1px solid var(--card-b);overflow:hidden}
@@ -208,6 +209,9 @@ dialog.sheet::backdrop{background:rgba(0,0,0,.5);-webkit-backdrop-filter:blur(2p
 .switch input:checked+i::after{transform:translateX(20px)}
 .field{width:100%;height:44px;border-radius:12px;border:1px solid var(--card-b);background:rgba(255,255,255,.08);padding:0 12px;font-size:16px}
 .note{font-size:12.5px;color:var(--mute);margin:8px 4px}
+.pastewg{display:flex;gap:8px;margin-top:8px}
+.pastewg .field{flex:1;min-width:0}
+#wgPasteBtn{flex:none;height:44px;padding:0 14px;border-radius:12px;background:#7fd3ff;color:#06223a;font-weight:700}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:46px;padding:0 18px;border-radius:14px;border:0;background:var(--rain);color:#06223a;font-weight:700;font-size:15px;width:100%}
 
 .toast{position:fixed;left:50%;bottom:calc(92px + var(--safe-b));transform:translate(-50%,10px);background:rgba(255,255,255,.95);color:#0b1530;padding:10px 16px;border-radius:14px;font-weight:600;font-size:14px;opacity:0;transition:opacity .25s,transform .25s;pointer-events:none;z-index:60;max-width:calc(100% - 32px);text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.35)}
@@ -315,12 +319,17 @@ body.is-offline .offline{display:flex}
   <div class="sheet-b">
     <div class="searchf" id="searchBox">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
-      <input id="search" type="search" placeholder="Buscar ciudad o spot Windguru…" autocomplete="off" enterkeyhint="search" aria-label="Buscar lugar">
+      <input id="search" type="search" placeholder="Buscar ciudad…" autocomplete="off" enterkeyhint="search" aria-label="Buscar lugar">
     </div>
+    <div class="pastewg">
+      <input class="field" id="wgPaste" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="windguru.cz/359390" aria-label="Link o número de Windguru">
+      <button type="button" id="wgPasteBtn">Sumar</button>
+    </div>
+    <p class="note" id="wgPasteNote">Si no aparece WG, abrí el spot en Windguru y pegá el link. El número es el de la URL.</p>
     <div class="list" id="results" hidden></div>
     <div class="lbl" id="locsLbl">En pantalla</div>
     <div class="list" id="locs"></div>
-    <p class="note">Podés comparar hasta 4 lugares. También acepta el número o el link de un spot de Windguru.</p>
+    <p class="note">Podés comparar hasta 4 lugares.</p>
   </div>
 </dialog>
 
@@ -339,7 +348,7 @@ body.is-offline .offline{display:flex}
     </div>
     <div class="lbl" id="proxyLbl">Proxy de Windguru</div>
     <input class="field" id="proxy" type="url" inputmode="url" placeholder="https://….workers.dev" autocomplete="off" spellcheck="false">
-    <p class="note">En tu compu, con <code>python serve.py</code>, dejalo vacío. En la página publicada, Río Cuarto y Embalse Río Tercero usan el pronóstico de Windguru que se actualiza solo. Para otros spots, pegá la URL del worker de Cloudflare.</p>
+    <p class="note">En tu compu, con <code>python serve.py</code>, dejalo vacío: la búsqueda consulta Windguru. En la página publicada, Córdoba, Río Cuarto y Embalse Río Tercero ya traen su pronóstico. Para el resto de los spots, pegá la URL del worker de Cloudflare.</p>
     <div id="installBox">
       <div class="lbl">Instalar</div>
       <div class="group"><div class="opt"><span class="grow" id="installTxt">Agregala a la pantalla de inicio para abrirla como una app.</span></div></div>
@@ -359,6 +368,6 @@ body.is-offline .offline{display:flex}
     <symbol id="logo" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="url(#lgBg)"/><path d="M32 8 L44.38 31.47 A14 14 0 1 1 19.62 31.47 Z" fill="url(#lgDrop)"/><circle cx="32" cy="39" r="7.5" fill="#0a1633"/><circle cx="34.6" cy="36.4" r="2.4" fill="#fff"/></symbol>
   </defs>
 </svg>
-<script src="app.js?v=12"></script>
+<script src="app.js?v=14"></script>
 </body>
 </html>

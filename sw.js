@@ -1,6 +1,6 @@
 // SeeDrops service worker: app shell offline + datos con "red primero, caché si no hay conexión".
-const VERSION = 'seedrops-v5';
-const SHELL = ['./', 'index.html', 'app.js?v=12', 'data/windguru.json', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
+const VERSION = 'seedrops-v7';
+const SHELL = ['./', 'index.html', 'app.js?v=14', 'data/windguru.json', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
