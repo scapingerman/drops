@@ -433,10 +433,12 @@ async function load(force=false){
     const k = locKey(l);
     const cached = store.get('sd:d:'+k);
     const fresh = d => d && d.models?.length && Date.now() - d.fetched < 30*60e3;
-    // si hay spot pero la caché no tiene Windguru, no la uses: fue un fallo y si no se reintenta la vista WG queda vacía
-    const hasWg = d => d?.models?.some(m => m.src==='wg');
-    if (!force && fresh(DATA.get(k)) && (!l.spot || hasWg(DATA.get(k)))) return;
-    if (!force && fresh(cached) && (!l.spot || hasWg(cached))) { DATA.set(k, cached); return; }
+    // la caché tiene que traer cada fuente que está prendida; si falta una, se vuelve a pedir
+    const covers = d => fresh(d)
+      && (!S.om || !isFinite(l.lat) || !isFinite(l.lon) || d.models.some(m => m.src==='om'))
+      && (!S.wg || !l.spot || d.models.some(m => m.src==='wg'));
+    if (!force && covers(DATA.get(k))) return;
+    if (!force && covers(cached)) { DATA.set(k, cached); return; }
     try {
       const d = await fetchLoc(l);
       // fetchLoc puede ajustar lat/lon/spot (Windguru): guardo con la clave final, y también con la inicial
@@ -1153,21 +1155,23 @@ $('shareBtn').addEventListener('click', async () => {
 });
 function syncSrcUI(){
   $('togOm').checked = S.om; $('togWg').checked = S.wg;
+  $('srcOm').setAttribute('aria-pressed', S.om); $('srcWg').setAttribute('aria-pressed', S.wg);
   $('proxy').disabled = !S.wg; $('proxy').style.opacity = S.wg ? 1 : .5;
   for (const b of $('fdays').querySelectorAll('button')) b.setAttribute('aria-pressed', +b.dataset.n === S.fdays);
 }
-function toggleSrc(key){
-  S[key] = !S[key];
+function setSrc(key, on){
+  S[key] = !!on;
   if (!S.om && !S.wg) { S[key] = true; toast('Dejá al menos una fuente prendida'); }
   pref.set('om', S.om); pref.set('wg', S.wg);
   syncSrcUI();
-  const src = key === 'om' ? 'om' : 'wg';
-  const loaded = S.locs.some(l => DATA.get(locKey(l))?.models?.some(m => m.src===src));
+  const loaded = S.locs.some(l => DATA.get(locKey(l))?.models?.some(m => m.src===key));
   if (S[key] && !loaded) load(true);
   else render();
 }
-$('togOm').addEventListener('change', () => toggleSrc('om'));
-$('togWg').addEventListener('change', () => toggleSrc('wg'));
+$('togOm').addEventListener('change', e => setSrc('om', e.target.checked));
+$('togWg').addEventListener('change', e => setSrc('wg', e.target.checked));
+$('srcOm').addEventListener('click', () => setSrc('om', !S.om));
+$('srcWg').addEventListener('click', () => setSrc('wg', !S.wg));
 $('proxy').addEventListener('change', e => {
   const v = e.target.value.trim();
   if (/^\d+$/.test(v)) {
@@ -1255,6 +1259,7 @@ const savedOm = pref.get('om', null), savedWg = pref.get('wg', null);
 if (typeof savedOm === 'boolean') S.om = savedOm;
 if (typeof savedWg === 'boolean') S.wg = savedWg;
 if (!readHash()) { const last = pref.get('last',''); if (last) { history.replaceState(null,'',last); readHash(); } }
+if (!pref.get('src2', false)) { S.om = true; S.wg = true; pref.set('om', true); pref.set('wg', true); pref.set('src2', true); }
 if (!S.locs.length) S.locs = defaultLocs();
 S.locs = S.locs.filter(l => l && ((isFinite(l.lat)&&isFinite(l.lon)) || /^\d+$/.test(String(l.spot||''))));
 if (!S.locs.length) S.locs = defaultLocs();
